@@ -1,0 +1,29 @@
+predicted_at,match_id,round,team1,team2,map,p_team1,in_predicted_veto,team1_won,series_p_team1
+2026-12-04T00:54,793735,Upper Quarterfinals,Cloud9,QoR,Abyss,0.5774,False,1.0,0.6249
+2026-12-04T00:54,793735,Upper Quarterfinals,Cloud9,QoR,Bind,0.5705,True,,0.6249
+2026-12-04T00:54,793735,Upper Quarterfinals,Cloud9,QoR,Corrode,0.6006,True,,0.6249
+2026-12-04T00:54,793735,Upper Quarterfinals,Cloud9,QoR,Haven,0.5889,False,,0.6249
+2026-12-04T00:54,793735,Upper Quarterfinals,Cloud9,QoR,Lotus,0.6335,False,1.0,0.6249
+2026-12-04T00:54,793735,Upper Quarterfinals,Cloud9,QoR,Summit,0.565,False,,0.6249
+2026-12-04T00:54,793735,Upper Quarterfinals,Cloud9,QoR,Sunset,0.581,True,,0.6249
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Abyss,0.3435,False,0.0,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Bind,0.3429,True,1.0,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Corrode,0.3326,True,,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Haven,0.3297,False,,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Lotus,0.3206,False,,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Summit,0.3368,False,1.0,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Sunset,0.3208,True,,0.2576
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Abyss,0.4502,False,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Bind,0.39,False,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Corrode,0.3922,True,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Haven,0.4439,False,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Lotus,0.4461,True,0.0,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Summit,0.4299,True,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Sunset,0.4029,False,0.0,0.3849
+2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Abyss,0.3334,True,,0.2577
+2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Bind,0.3557,False,,0.2577
+2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Corrode,0.3097,True,,0.2577
+2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Haven,0.3395,False,1.0,0.2577
+2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Lotus,0.3538,True,1.0,0.2577
+2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Summit,0.318,False,,0.2577
+2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Sunset,0.3002,False,,0.2577

@@ -1,0 +1,11 @@
+predicted_at,match_id,round,team_a,team_b,best_of,p_team_a,pick
+2026-12-02T02:59,793735,Upper Quarterfinals,Cloud9,QoR,3,0.6291,Cloud9
+2026-12-02T02:59,793736,Upper Quarterfinals,Oafs,YFP,3,0.7535,Oafs
+2026-12-02T02:59,793737,Upper Quarterfinals,ENVY,Wildcard,3,0.2378,Wildcard
+2026-12-02T02:59,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,3,0.4072,counterfeit
+2026-12-04T00:48,793741,Upper Final,ENVY,YFP,3,0.5818,ENVY
+2026-12-04T00:48,793746,Lower Round 2,Cloud9,Shopify Rebellion Black,3,0.4206,Shopify Rebellion Black
+2026-12-04T00:48,793745,Lower Round 2,Oafs,counterfeit,3,0.438,counterfeit
+2026-12-04T00:49,793746,Lower Round 2,Cloud9,Shopify Rebellion Black,3,0.3849,Shopify Rebellion Black
+2026-12-04T00:49,793745,Lower Round 2,Oafs,counterfeit,3,0.4393,counterfeit
+2026-12-04T00:49,793741,Upper Final,ENVY,YFP,3,0.5374,ENVY

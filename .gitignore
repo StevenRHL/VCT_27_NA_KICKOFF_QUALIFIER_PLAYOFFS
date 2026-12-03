@@ -1,0 +1,11 @@
+.env
+grid_output/
+data/VCTdata.csv
+__pycache__/
+.venv/
+data/vlr_cache/
+data/grid_cache/
+.vscode/
+.DS_Store
+*.png
+data/_maps_with_upcoming.parquet

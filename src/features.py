@@ -1,0 +1,200 @@
+"""As-of feature builder: every feature for a map uses only maps from earlier dates.
+
+Usage:
+    python src/features.py data/maps.parquet data/features.parquet
+
+Output: one row per map, oriented as team A vs team B (A = alphabetically first),
+with `*_diff` columns (A minus B) and the label `a_won`.
+"""
+import json
+import sys
+from bisect import bisect_left
+from collections import defaultdict
+
+import numpy as np
+import pandas as pd
+
+ELO_KS = (16, 24, 32, 48)
+SEASON_CARRYOVER = 0.75      # each new year, Elo keeps 75% of its distance from 1500
+WINDOW_DAYS = 180            # recent-form window for round-level stats
+MAP_WINDOW_DAYS = 365        # map pools rotate slowly, so a longer window
+FORM_HALF_LIFE = 30.0        # days
+TIER_START_ELO = {1: 1500.0, 2: 1400.0, 3: 1300.0}   # a brand-new team's starting Elo by tier
+PLAYER_K = 24                # player Elo: every player on the team moves with the map result
+KNOWN_PLAYER_MAPS = 10       # a player is "known" after this many maps of history
+H2H_DAYS = 365               # head-to-head looks back a year
+H2H_PRIOR_MAPS = 3           # head-to-head is pulled toward 50/50 as if they'd split 3 maps
+
+
+def head_to_head(h2h, team, opp, date):
+    """Team's map win rate against this exact opponent over the last year, shrunk to 0.5."""
+    past = [won for d, won in h2h.get((team, opp), []) if (date - d).days <= H2H_DAYS]
+    return shrink(sum(past), len(past), 0.5, H2H_PRIOR_MAPS), len(past)
+
+
+def shrink(successes, trials, prior_mean, prior_weight):
+    return (successes + prior_mean * prior_weight) / (trials + prior_weight)
+
+
+class TeamState:
+    def __init__(self):
+        self.elo = {k: 1500.0 for k in ELO_KS}
+        self.last_year = None
+        self.seen = False
+        self.history = []   # dicts, one per map played
+
+
+def team_features(state, players, map_name, date, player_hist, player_elo, tier=1):
+    h = state.history
+    recent = [r for r in h if (date - r["date"]).days <= WINDOW_DAYS]
+    year = [r for r in h if (date - r["date"]).days <= MAP_WINDOW_DAYS]
+    on_map = [r for r in year if r["map"] == map_name]
+
+    overall_wr = shrink(sum(r["won"] for r in year), len(year), 0.5, 4)
+    overall_rd = np.mean([r["round_diff"] for r in year]) if year else 0.0
+    map_n = len(on_map)
+    map_wr = shrink(sum(r["won"] for r in on_map), map_n, overall_wr, 5)
+    map_rd = (sum(r["round_diff"] for r in on_map) + overall_rd * 5) / (map_n + 5)
+
+    weights = [0.5 ** ((date - r["date"]).days / FORM_HALF_LIFE) for r in h]
+    form = shrink(sum(w * r["won"] for w, r in zip(weights, h)), sum(weights), 0.5, 2)
+
+    pistol = shrink(sum(r["pistol_won"] for r in recent), sum(r["pistol_played"] for r in recent), 0.5, 10)
+    fb = [r for r in recent if not np.isnan(r["fullbuy_played"])]
+    fullbuy = shrink(sum(r["fullbuy_won"] for r in fb), sum(r["fullbuy_played"] for r in fb), 0.5, 20)
+    fk_share = shrink(sum(r["first_kills"] for r in recent),
+                      sum(r["first_kills"] + r["first_deaths"] for r in recent), 0.5, 20)
+
+    # Player-based strength: follows players across teams, so transfers and new teams are covered.
+    ratings = []
+    for p in players:
+        past = [rt for d, rt in player_hist[p] if (date - d).days <= WINDOW_DAYS]
+        ratings.append((sum(past) + 1.0 * 5) / (len(past) + 5))
+    player_rating = float(np.mean(ratings)) if ratings else 1.0
+    # Player Elo carries strength into brand-new teams (open-qualifier rosters reshuffle a lot).
+    start = TIER_START_ELO.get(tier, 1300.0)
+    p_elo = float(np.mean([player_elo.get(p, start) for p in players])) if players else start
+    known = (sum(len(player_hist[p]) >= KNOWN_PLAYER_MAPS for p in players) / len(players)) if players else 0.0
+
+    last10 = h[-10:]
+    slots = [p for r in last10 for p in r["players"]]
+    continuity = (sum(p in players for p in slots) / len(slots)) if slots else 0.0
+    rest = min((date - h[-1]["date"]).days, 60) if h else 60
+
+    out = {f"elo_k{k}": state.elo[k] for k in ELO_KS}
+    out.update({
+        "map_wr": map_wr, "map_round_diff": map_rd, "map_experience": np.log1p(map_n),
+        "form": form, "pistol_wr": pistol, "fullbuy_wr": fullbuy, "fk_share": fk_share,
+        "player_rating": player_rating, "roster_continuity": continuity, "days_rest": rest,
+        "neutral_wr": overall_wr, "player_elo": p_elo, "known_players": known, "tier": tier,
+    })
+    return out
+
+
+def main(src, dst):
+    maps = pd.read_parquet(src)
+    maps["players_list"] = maps["players"].str.split("|")
+    if "tier" not in maps:
+        maps["tier"] = 1          # the original VLR export is all partnered-league events
+    maps["tier"] = maps["tier"].fillna(1).astype(int)
+    if "best_of" not in maps:
+        maps["best_of"] = np.nan
+    teams = defaultdict(TeamState)
+    player_hist = defaultdict(list)
+    player_elo = {}
+    h2h = defaultdict(list)      # (team, opponent) -> [(date, won)]
+    rows = []
+
+    for date, day in maps.groupby("date", sort=True):
+        # A team seen for the first time starts at its tier's Elo, not 1500.
+        for t, tier in day.groupby("team")["tier"].min().items():
+            s = teams[t]
+            if not s.seen:
+                s.elo = {k: TIER_START_ELO.get(tier, 1300.0) for k in ELO_KS}
+                s.seen = True
+        # Season reset on the first match of each calendar year.
+        for t in set(day["team"]):
+            s = teams[t]
+            if s.last_year is not None and s.last_year != date.year:
+                for k in ELO_KS:
+                    s.elo[k] = 1500 + SEASON_CARRYOVER * (s.elo[k] - 1500)
+            s.last_year = date.year
+
+        # rank: where each team's Elo sits among teams active in the last 180 days (0 = bottom, 1 = top)
+        active = sorted(s.elo[32] for s in teams.values()
+                        if s.history and (date - s.history[-1]["date"]).days <= WINDOW_DAYS)
+
+        def elo_rank(state):
+            return bisect_left(active, state.elo[32]) / len(active) if active else 0.5
+
+        # 1) features from the state at the start of the day
+        for (match_id, map_name), g in day.groupby(["match_id", "map"], sort=False):
+            if len(g) != 2:
+                continue
+            a, b = sorted(g.to_dict("records"), key=lambda r: r["team"])
+            fa = team_features(teams[a["team"]], a["players_list"], map_name, date, player_hist,
+                               player_elo, a["tier"])
+            fb = team_features(teams[b["team"]], b["players_list"], map_name, date, player_hist,
+                               player_elo, b["tier"])
+            fa["elo_rank"], fb["elo_rank"] = elo_rank(teams[a["team"]]), elo_rank(teams[b["team"]])
+            fa["h2h_wr"], n_h2h = head_to_head(h2h, a["team"], b["team"], date)
+            fb["h2h_wr"] = 1 - fa["h2h_wr"]
+            row = {
+                "match_id": match_id, "map": map_name, "date": date, "tournament": a["tournament"],
+                "stage": a["stage"], "first_row_id": a["first_row_id"], "international": a["international"],
+                "best_of": a["best_of"], "event_tier": max(a["tier"], b["tier"]),
+                "team_a": a["team"], "team_b": b["team"], "a_won": a["won"],
+                "a_series_maps": a["maps_won_in_series"], "b_series_maps": b["maps_won_in_series"],
+                "h2h_maps": n_h2h,
+            }
+            for key in fa:
+                row[f"{key}_a"] = fa[key]
+                row[f"{key}_b"] = fb[key]
+                row[f"{key}_diff"] = fa[key] - fb[key]
+            rows.append(row)
+
+        # 2) then update state with the day's results
+        for (match_id, map_name), g in day.groupby(["match_id", "map"], sort=False):
+            if len(g) != 2:
+                continue
+            a, b = g.to_dict("records")
+            h2h[(a["team"], b["team"])].append((date, a["won"]))
+            h2h[(b["team"], a["team"])].append((date, b["won"]))
+            for k in ELO_KS:
+                ea = 1 / (1 + 10 ** ((teams[b["team"]].elo[k] - teams[a["team"]].elo[k]) / 400))
+                delta = k * (a["won"] - ea)
+                teams[a["team"]].elo[k] += delta
+                teams[b["team"]].elo[k] -= delta
+            # player Elo: each side's five move together, starting at their team's tier Elo
+            for r in (a, b):
+                for p in r["players_list"]:
+                    player_elo.setdefault(p, TIER_START_ELO.get(r["tier"], 1300.0))
+            ea_p = np.mean([player_elo[p] for p in a["players_list"]])
+            eb_p = np.mean([player_elo[p] for p in b["players_list"]])
+            delta_p = PLAYER_K * (a["won"] - 1 / (1 + 10 ** ((eb_p - ea_p) / 400)))
+            for p in a["players_list"]:
+                player_elo[p] += delta_p
+            for p in b["players_list"]:
+                player_elo[p] -= delta_p
+            for r in (a, b):
+                teams[r["team"]].history.append({
+                    "date": date, "map": map_name, "won": r["won"],
+                    "round_diff": r["rounds_won"] - r["rounds_lost"],
+                    "pistol_won": r["pistol_won"], "pistol_played": r["pistol_played"],
+                    "fullbuy_won": r["fullbuy_won"], "fullbuy_played": r["fullbuy_played"],
+                    "first_kills": r["first_kills"], "first_deaths": r["first_deaths"],
+                    "players": r["players_list"],
+                })
+        # each player's own VLR rating on each map, kept across team changes
+        for r in day.to_dict("records"):
+            for p, rating in json.loads(r["player_ratings"]).items():
+                if rating == rating:  # skip NaN
+                    player_hist[p].append((date, rating))
+
+    out = pd.DataFrame(rows)
+    out.to_parquet(dst, index=False)
+    print(f"wrote {len(out)} map rows with {sum(c.endswith('_diff') for c in out.columns)} diff features to {dst}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
