@@ -1,7 +1,6 @@
 # Valorant Match Winner Predictions
 
-Predicting VCT results with machine learning, in the style of
-[mar-antaya/2025_f1_predictions](https://github.com/mar-antaya/2025_f1_predictions).
+Predicting VCT results with machine learning
 Scripts are numbered by event: `prediction1.py` is Masters Santiago 2026.
 
 ## backend/
