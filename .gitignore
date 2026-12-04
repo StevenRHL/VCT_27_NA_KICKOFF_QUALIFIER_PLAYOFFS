@@ -9,3 +9,4 @@ data/grid_cache/
 .DS_Store
 *.png
 data/_maps_with_upcoming.parquet
+data/_naqp_*

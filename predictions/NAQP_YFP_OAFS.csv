@@ -1,8 +1,8 @@
-predicted_at,match_id,round,team1,team2,map,p_team1,in_predicted_veto,team1_won,series_p_team1
-2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Abyss,0.3334,True,,0.2577
-2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Bind,0.3557,False,,0.2577
-2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Corrode,0.3097,True,,0.2577
-2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Haven,0.3395,False,1.0,0.2577
-2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Lotus,0.3538,True,1.0,0.2577
-2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Summit,0.318,False,,0.2577
-2026-12-04T01:03,793736,Upper Quarterfinals,YFP,Oafs,Sunset,0.3002,False,,0.2577
+predicted_at,match_id,round,team1,team2,map,p_team1,in_predicted_veto,series_p_team1,team1_won
+2026-12-04T19:20,793736,Upper Quarterfinals,YFP,Oafs,Abyss,0.3334,True,0.2577,
+2026-12-04T19:20,793736,Upper Quarterfinals,YFP,Oafs,Bind,0.3557,False,0.2577,
+2026-12-04T19:20,793736,Upper Quarterfinals,YFP,Oafs,Corrode,0.3097,True,0.2577,
+2026-12-04T19:20,793736,Upper Quarterfinals,YFP,Oafs,Haven,0.3395,False,0.2577,1.0
+2026-12-04T19:20,793736,Upper Quarterfinals,YFP,Oafs,Lotus,0.3538,True,0.2577,1.0
+2026-12-04T19:20,793736,Upper Quarterfinals,YFP,Oafs,Summit,0.318,False,0.2577,
+2026-12-04T19:20,793736,Upper Quarterfinals,YFP,Oafs,Sunset,0.3002,False,0.2577,

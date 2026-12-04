@@ -1,12 +1,3 @@
-import os
-import sys
-import re
-import shutil
-import json
-import pathlib
-import datetime as dt
-import contextlib
-import io
 import pandas as pd
 import numpy as np
 from bs4 import BeautifulSoup
@@ -14,7 +5,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 
-# run from the project folder so data/, src/ and predictions/ resolve wherever this is launched from
+# Work from the project folder and find the helpers in src/, wherever this is launched from
+import os, sys, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT / "src"))
@@ -29,23 +21,21 @@ MATCH_ID = "793737"
 HREF = "/793737/envy-vs-wildcard-vct-2027-america-kickoff-north-america-qualifier-playoffs-ubqf"
 ROUND = "Upper Quarterfinals"
 EVENT_ID = 3179   # VCT 2027: America Kickoff - North America Qualifier Playoffs
-# this script's own results file, e.g. predictions/NAQP_C9_QOR.csv
-LOG = pathlib.Path("predictions") / f"{pathlib.Path(__file__).stem}.csv"
+LOG = "predictions/NAQP_ENVY_WC.csv"   # this match's own results file
 
 # Load the match page off VLR: date, best of, veto
 html = fetch(HREF, use_cache=False)
 soup = BeautifulSoup(html, "html.parser")
 MATCH_DAY = pd.Timestamp(soup.select_one(".match-header-date .moment-tz-convert")["data-utc-ts"][:10])
 notes = [text(n) for n in soup.select(".match-header-vs-note")]
-BEST_OF = next((int(n[2:]) for n in notes if re.fullmatch(r"Bo\d", n)), 3)
+BEST_OF = next((int(n[2:]) for n in notes if n.startswith("Bo") and n[2:].isdigit()), 3)
 VETO = text(soup.select_one(".match-header-note"))
 EVENT = text(soup.select_one(".match-header-event div div")) or "VLR match"
 
 # Load every past map, plus a fresh read of this event, strictly before match day (blind)
 maps = pd.read_parquet("data/maps_all.parquet")
 maps["match_id"] = maps["match_id"].astype(str)
-with contextlib.redirect_stdout(io.StringIO()):   # hide the scraper's progress lines
-    fresh = scrape_event(EVENT_ID, 2)
+fresh = scrape_event(EVENT_ID, 2)
 if len(fresh):
     fresh["match_id"] = fresh["match_id"].astype(str)
     fresh = fresh[fresh["players"].str.count(r"\|") == 4]
@@ -99,19 +89,19 @@ for team, opp in ((TEAM_1, TEAM_2), (TEAM_2, TEAM_1)):
                      "player_ratings": "{}", "international": 0, "maps_won_in_series": 0, "tier": 2,
                      "best_of": BEST_OF, "source": "upcoming"})
 
-work = pathlib.Path(f"data/_naqp_{MATCH_ID}")
-work.mkdir(exist_ok=True)
-pd.concat([maps, pd.DataFrame(rows)], ignore_index=True).to_parquet(work / "maps.parquet", index=False)
-with contextlib.redirect_stdout(io.StringIO()):   # hide the helpers' "wrote ..." lines
-    feature_builder.main(str(work / "maps.parquet"), str(work / "features.parquet"))
-    player_model.main(str(work / "maps.parquet"), str(work / "features.parquet"), str(work / "player_model.parquet"))
+# Scratch files for this match (overwritten on every run)
+MAPS_FILE = f"data/_naqp_{MATCH_ID}_maps.parquet"
+FEATURES_FILE = f"data/_naqp_{MATCH_ID}_features.parquet"
+PLAYERS_FILE = f"data/_naqp_{MATCH_ID}_player_model.parquet"
+pd.concat([maps, pd.DataFrame(rows)], ignore_index=True).to_parquet(MAPS_FILE, index=False)
+feature_builder.main(MAPS_FILE, FEATURES_FILE)
+player_model.main(MAPS_FILE, FEATURES_FILE, PLAYERS_FILE)
 
 # Merge each map's variables with the player model
-data = pd.read_parquet(work / "features.parquet")
+data = pd.read_parquet(FEATURES_FILE)
 data["match_id"] = data["match_id"].astype(str)
-pm = pd.read_parquet(work / "player_model.parquet")
+pm = pd.read_parquet(PLAYERS_FILE)
 pm["match_id"] = pm["match_id"].astype(str)
-shutil.rmtree(work)   # scratch files, not needed after loading
 for side in ("a", "b"):
     data = data.merge(pm.rename(columns={"team": f"team_{side}", "player_model": f"player_model_{side}",
                                          "player_predictions": f"player_predictions_{side}"}),
@@ -158,9 +148,9 @@ print(map_pool[["Map", TEAM_1, TEAM_2, "Pick"]].to_string(index=False, formatter
 # Veto: VLR's posted veto says who bans first; each team bans its worst map and picks its best
 steps, decider = [], None
 for part in [s.strip() for s in VETO.split(";") if s.strip()]:
-    hit = re.fullmatch(r"(\S+) (ban|pick) (\S+)", part)
-    if hit:
-        steps.append(hit.groups())
+    words = part.split()
+    if len(words) == 3 and words[1] in ("ban", "pick"):
+        steps.append(tuple(words))
     elif part.endswith("remains"):
         decider = part.split()[0]
 first = TEAM_2 if steps and steps[0][0] == team_mapping.get(TEAM_2) else TEAM_1
@@ -189,7 +179,12 @@ a_side, b_side = ("a", "b") if sign == 1 else ("b", "a")
 row = upcoming.iloc[0]
 print("\n👤 Predicted rating per player")
 for team, side in ((TEAM_1, a_side), (TEAM_2, b_side)):
-    players = json.loads(row[f"player_predictions_{side}"])
+    # stored as text like {"FireBallOps": 1.14, "nightz": 1.08, ...}
+    players = {}
+    for item in row[f"player_predictions_{side}"].strip("{}").split(", "):
+        if item:
+            name, rating = item.rsplit(": ", 1)
+            players[name.strip('"').encode().decode("unicode_escape")] = float(rating)
     print(f"   {team[:24]:<24} " + "  ".join(f"{n} {r:.2f}" for n, r in sorted(players.items(), key=lambda x: -x[1])))
 
 # Feature importance (size of each standardised coefficient)
@@ -225,8 +220,7 @@ else:
     print("\n⏳ Not played yet: re-run after the match to score it")
 
 # Save every map's pick to this script's own file (overwritten on each run)
-LOG.parent.mkdir(exist_ok=True)
-out = pd.DataFrame([{"predicted_at": dt.datetime.now().isoformat(timespec="minutes"), "match_id": MATCH_ID,
+out = pd.DataFrame([{"predicted_at": pd.Timestamp.now().isoformat(timespec="minutes"), "match_id": MATCH_ID,
                      "round": ROUND, "team1": TEAM_1, "team2": TEAM_2, "map": m, "p_team1": round(P[m], 4),
                      "in_predicted_veto": m in played_maps, "series_p_team1": round(p_series, 4),
                      "team1_won": results.get(m, np.nan)} for m in POOL])

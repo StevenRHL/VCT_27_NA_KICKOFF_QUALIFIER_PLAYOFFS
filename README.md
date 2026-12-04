@@ -47,6 +47,7 @@ python upper_playoffs/NAQP_C9_QOR.py        # map-by-map quarterfinal pick
 python backend/team_stats.py                # team variables
 ```
 
+- Each `upper_playoffs/` script is a full script for its own match, runs from any folder (or the VS Code Run button), and saves to `predictions/<script name>.csv`.
 - `prediction1.py` and `team_stats.py` run offline. Close the chart windows to let `prediction1.py` finish.
 - `prediction2.py` and the `upper_playoffs/` scripts need internet: they read match pages from VLR.gg live.
 - Running them rewrites `data/features_all.parquet`, `data/player_model.parquet` and the `predictions/*.csv` logs.
