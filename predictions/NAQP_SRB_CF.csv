@@ -1,0 +1,8 @@
+predicted_at,match_id,round,team1,team2,map,p_team1,in_predicted_veto,team1_won,series_p_team1
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Abyss,0.4502,False,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Bind,0.39,False,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Corrode,0.3922,True,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Haven,0.4439,False,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Lotus,0.4461,True,0.0,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Summit,0.4299,True,,0.3849
+2026-12-04T00:58,793738,Upper Quarterfinals,Shopify Rebellion Black,counterfeit,Sunset,0.4029,False,0.0,0.3849

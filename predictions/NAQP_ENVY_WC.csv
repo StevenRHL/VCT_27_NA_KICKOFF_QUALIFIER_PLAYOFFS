@@ -1,0 +1,8 @@
+predicted_at,match_id,round,team1,team2,map,p_team1,in_predicted_veto,team1_won,series_p_team1
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Abyss,0.3435,False,0.0,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Bind,0.3429,True,1.0,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Corrode,0.3326,True,,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Haven,0.3297,False,,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Lotus,0.3206,False,,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Summit,0.3368,False,1.0,0.2576
+2026-12-04T00:56,793737,Upper Quarterfinals,ENVY,Wildcard,Sunset,0.3208,True,,0.2576

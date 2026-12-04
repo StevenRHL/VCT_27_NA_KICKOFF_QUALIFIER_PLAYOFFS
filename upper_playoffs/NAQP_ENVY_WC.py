@@ -5,6 +5,8 @@ import shutil
 import json
 import pathlib
 import datetime as dt
+import contextlib
+import io
 import pandas as pd
 import numpy as np
 from bs4 import BeautifulSoup
@@ -27,7 +29,8 @@ MATCH_ID = "793737"
 HREF = "/793737/envy-vs-wildcard-vct-2027-america-kickoff-north-america-qualifier-playoffs-ubqf"
 ROUND = "Upper Quarterfinals"
 EVENT_ID = 3179   # VCT 2027: America Kickoff - North America Qualifier Playoffs
-LOG = pathlib.Path("predictions/naqp_map_picks.csv")
+# this script's own results file, e.g. predictions/NAQP_C9_QOR.csv
+LOG = pathlib.Path("predictions") / f"{pathlib.Path(__file__).stem}.csv"
 
 # Load the match page off VLR: date, best of, veto
 html = fetch(HREF, use_cache=False)
@@ -41,7 +44,8 @@ EVENT = text(soup.select_one(".match-header-event div div")) or "VLR match"
 # Load every past map, plus a fresh read of this event, strictly before match day (blind)
 maps = pd.read_parquet("data/maps_all.parquet")
 maps["match_id"] = maps["match_id"].astype(str)
-fresh = scrape_event(EVENT_ID, 2)
+with contextlib.redirect_stdout(io.StringIO()):   # hide the scraper's progress lines
+    fresh = scrape_event(EVENT_ID, 2)
 if len(fresh):
     fresh["match_id"] = fresh["match_id"].astype(str)
     fresh = fresh[fresh["players"].str.count(r"\|") == 4]
@@ -98,8 +102,9 @@ for team, opp in ((TEAM_1, TEAM_2), (TEAM_2, TEAM_1)):
 work = pathlib.Path(f"data/_naqp_{MATCH_ID}")
 work.mkdir(exist_ok=True)
 pd.concat([maps, pd.DataFrame(rows)], ignore_index=True).to_parquet(work / "maps.parquet", index=False)
-feature_builder.main(str(work / "maps.parquet"), str(work / "features.parquet"))
-player_model.main(str(work / "maps.parquet"), str(work / "features.parquet"), str(work / "player_model.parquet"))
+with contextlib.redirect_stdout(io.StringIO()):   # hide the helpers' "wrote ..." lines
+    feature_builder.main(str(work / "maps.parquet"), str(work / "features.parquet"))
+    player_model.main(str(work / "maps.parquet"), str(work / "features.parquet"), str(work / "player_model.parquet"))
 
 # Merge each map's variables with the player model
 data = pd.read_parquet(work / "features.parquet")
@@ -219,13 +224,11 @@ if len(played):
 else:
     print("\n⏳ Not played yet: re-run after the match to score it")
 
-# Log every map's pick (replaces this match's earlier rows)
+# Save every map's pick to this script's own file (overwritten on each run)
 LOG.parent.mkdir(exist_ok=True)
 out = pd.DataFrame([{"predicted_at": dt.datetime.now().isoformat(timespec="minutes"), "match_id": MATCH_ID,
                      "round": ROUND, "team1": TEAM_1, "team2": TEAM_2, "map": m, "p_team1": round(P[m], 4),
                      "in_predicted_veto": m in played_maps, "series_p_team1": round(p_series, 4),
                      "team1_won": results.get(m, np.nan)} for m in POOL])
-if LOG.exists():
-    old = pd.read_csv(LOG)
-    out = pd.concat([old[old["match_id"].astype(str) != MATCH_ID], out], ignore_index=True)
 out.to_csv(LOG, index=False)
+print(f"\n💾 Saved to {LOG}")
