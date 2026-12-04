@@ -19,17 +19,12 @@ One script per quarterfinal (e.g. `NAQP_C9_QOR.py`).
 - Win chance on every map in the pool, a predicted veto and a series pick
 - Adds map win rate, round difference and map experience; only uses maps from before the match
 
-| Match | Pick | Result |
-| --- | --- | --- |
-| Cloud9 vs QoR | Cloud9 62% | ✅ Cloud9 2-0 |
-| YFP vs Oafs | Oafs 74% | ❌ YFP 2-0 |
-| ENVY vs Wildcard | Wildcard 74% | ❌ ENVY 2-1 |
-| Shopify Rebellion Black vs counterfeit | counterfeit 62% | ✅ counterfeit 2-0 |
-
 ### backend/team_stats.py — Team Variables
 Prints each Masters Santiago playoff team's six variables going into the event.
 
 ## Setup
+
+Needs Python 3.11+ (tested on 3.14).
 
 ```bash
 pip install -r requirements.txt
@@ -51,5 +46,9 @@ python backend/prediction2.py               # NA Qualifier Playoffs picks
 python upper_playoffs/NAQP_C9_QOR.py        # map-by-map quarterfinal pick
 python backend/team_stats.py                # team variables
 ```
+
+- `prediction1.py` and `team_stats.py` run offline. Close the chart windows to let `prediction1.py` finish.
+- `prediction2.py` and the `upper_playoffs/` scripts need internet: they read match pages from VLR.gg live.
+- Running them rewrites `data/features_all.parquet`, `data/player_model.parquet` and the `predictions/*.csv` logs.
 
 Data from VLR.gg (via BrycePittler/VCT-Data) and GRID. Not affiliated with Riot Games, VLR.gg or GRID.
