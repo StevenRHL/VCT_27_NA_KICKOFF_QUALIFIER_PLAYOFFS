@@ -1,0 +1,8 @@
+predicted_at,match_id,round,team1,team2,map,p_team1,in_predicted_veto,series_p_team1,team1_won
+2026-12-04T19:17,793735,Upper Quarterfinals,Cloud9,QoR,Abyss,0.5774,False,0.6249,1.0
+2026-12-04T19:17,793735,Upper Quarterfinals,Cloud9,QoR,Bind,0.5705,True,0.6249,
+2026-12-04T19:17,793735,Upper Quarterfinals,Cloud9,QoR,Corrode,0.6006,True,0.6249,
+2026-12-04T19:17,793735,Upper Quarterfinals,Cloud9,QoR,Haven,0.5889,False,0.6249,
+2026-12-04T19:17,793735,Upper Quarterfinals,Cloud9,QoR,Lotus,0.6335,False,0.6249,1.0
+2026-12-04T19:17,793735,Upper Quarterfinals,Cloud9,QoR,Summit,0.565,False,0.6249,
+2026-12-04T19:17,793735,Upper Quarterfinals,Cloud9,QoR,Sunset,0.581,True,0.6249,
