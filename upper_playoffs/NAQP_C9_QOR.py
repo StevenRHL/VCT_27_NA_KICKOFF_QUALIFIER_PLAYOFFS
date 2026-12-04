@@ -1,3 +1,4 @@
+import os
 import sys
 import re
 import shutil
@@ -11,7 +12,10 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 
-sys.path.insert(0, "src")
+# run from the project folder so data/, src/ and predictions/ resolve wherever this is launched from
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+sys.path.insert(0, str(ROOT / "src"))
 import features as feature_builder
 import player_model
 from backtest import series_prob
