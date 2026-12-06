@@ -61,6 +61,6 @@ python backend/transfers_report.py          # org-move study (offline)
 - Each `upper_playoffs/` script is a full script for its own match, runs from any folder (or the VS Code Run button), and saves to `predictions/<script name>.csv` (except `NAQP_YFP_SRB.py`, which only prints).
 - `prediction1.py` and `team_stats.py` run offline. Close the chart windows to let `prediction1.py` finish.
 - `prediction2.py` and the `upper_playoffs/` scripts need internet: they read match pages from VLR.gg live.
-- Running them rewrites `data/features_all.parquet`, `data/player_model.parquet` and the `predictions/*.csv` logs.
+- Running them rewrites `data/features_all.parquet`, `data/player_model.parquet` and the `predictions/*.csv` logs (created on first run, not committed).
 
 Data from VLR.gg (via BrycePittler/VCT-Data) and GRID. Not affiliated with Riot Games, VLR.gg or GRID.

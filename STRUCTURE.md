@@ -24,7 +24,7 @@ valorant_predictions/
 │   ├── transfers.py        player stints and before/after ratings when they change org
 │   └── data_report.py      Excel dump of the data for checking by hand
 ├── data/               parquet files (caches and scratch files are gitignored)
-├── predictions/        CSV outputs
+├── predictions/        CSV outputs, created on first run (gitignored)
 │   ├── na_qualifier_playoffs.csv   prediction2.py's running log
 │   └── NAQP_<TEAM1>_<TEAM2>.csv    one per upper_playoffs script
 ├── README.md

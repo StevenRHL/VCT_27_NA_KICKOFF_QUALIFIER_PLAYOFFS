@@ -224,5 +224,6 @@ out = pd.DataFrame([{"predicted_at": pd.Timestamp.now().isoformat(timespec="minu
                      "round": ROUND, "team1": TEAM_1, "team2": TEAM_2, "map": m, "p_team1": round(P[m], 4),
                      "in_predicted_veto": m in played_maps, "series_p_team1": round(p_series, 4),
                      "team1_won": results.get(m, np.nan)} for m in POOL])
+os.makedirs("predictions", exist_ok=True)
 out.to_csv(LOG, index=False)
 print(f"\n💾 Saved to {LOG}")

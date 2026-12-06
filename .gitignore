@@ -10,3 +10,4 @@ data/grid_cache/
 *.png
 data/_maps_with_upcoming.parquet
 data/_naqp_*
+predictions/*.csv
