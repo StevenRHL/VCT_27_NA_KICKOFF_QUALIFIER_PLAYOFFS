@@ -7,17 +7,21 @@ valorant_predictions/
 ├── backend/            event-level prediction scripts
 │   ├── prediction1.py      Masters Santiago 2026: 6-variable model + 10,000-run bracket simulation
 │   ├── prediction2.py      NA Qualifier Playoffs: picks every upcoming match, logs and scores them
-│   └── team_stats.py       prints each playoff team's variables
+│   ├── team_stats.py       prints each playoff team's variables
+│   └── transfers_report.py do players get better after changing org? (offline)
 ├── upper_playoffs/     one script per match, map by map
-│   └── NAQP_<TEAM1>_<TEAM2>.py   e.g. NAQP_C9_QOR.py
+│   └── NAQP_<TEAM1>_<TEAM2>.py   e.g. NAQP_C9_QOR.py, NAQP_YFP_SRB.py (Grand Final, prints only)
 ├── src/                shared helpers, imported by the scripts above
 │   ├── build_dataset.py    VLR export CSV -> data/maps.parquet
 │   ├── fetch_grid.py       GRID API -> data/maps_grid.parquet
 │   ├── scrape_vlr.py       VLR.gg scraping (requests + BeautifulSoup)
 │   ├── merge_maps.py       combines the three sources -> data/maps_all.parquet
+│   ├── players.py          one spelling per player ("Zander" / "zander")
 │   ├── features.py         as-of team features (Elo, form, map stats, player Elo, ...)
 │   ├── player_model.py     per-player gradient-boosting model
 │   ├── backtest.py         walk-forward backtest + series_prob()
+│   ├── agents.py           each player's agents and maps from their VLR match history
+│   ├── transfers.py        player stints and before/after ratings when they change org
 │   └── data_report.py      Excel dump of the data for checking by hand
 ├── data/               parquet files (caches and scratch files are gitignored)
 ├── predictions/        CSV outputs

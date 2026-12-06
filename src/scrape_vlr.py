@@ -168,6 +168,8 @@ def scrape_event(event_id, tier):
     for i, m in enumerate(done, 1):
         try:
             df = parse_match(fetch(m["href"]), m["match_id"], name, tier)
+            if len(df) == 0 or (df["map"] == "TBD").any():   # cached while live: maps not named yet
+                df = parse_match(fetch(m["href"], use_cache=False), m["match_id"], name, tier)
         except RuntimeError as e:
             print(f"  skip {m['match_id']}: {e}")
             continue

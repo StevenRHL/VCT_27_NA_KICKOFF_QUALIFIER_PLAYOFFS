@@ -22,6 +22,8 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
+import players as players_mod
+
 PLAYER_FEATURES = ["ew30", "ew90", "career", "log_maps", "days_off", "opp_elo_faced",
                    "opp_elo", "own_elo", "elo_gap", "tier"]
 PRIOR_RATING, PRIOR_MAPS = 1.0, 3   # a player with no history is treated as average
@@ -88,7 +90,7 @@ def walk_forward(df, first_cutoff="2024-01-01"):
 
 
 def main(maps_path, feats_path, dst):
-    maps = pd.read_parquet(maps_path)
+    maps = players_mod.canonical(pd.read_parquet(maps_path))
     maps["match_id"] = maps["match_id"].astype(str)
     feats = pd.read_parquet(feats_path)
     feats["match_id"] = feats["match_id"].astype(str)

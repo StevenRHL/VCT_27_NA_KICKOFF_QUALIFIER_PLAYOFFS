@@ -14,6 +14,8 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 
+import players as players_mod
+
 ELO_KS = (16, 24, 32, 48)
 SEASON_CARRYOVER = 0.75      # each new year, Elo keeps 75% of its distance from 1500
 WINDOW_DAYS = 180            # recent-form window for round-level stats
@@ -24,6 +26,8 @@ PLAYER_K = 24                # player Elo: every player on the team moves with t
 KNOWN_PLAYER_MAPS = 10       # a player is "known" after this many maps of history
 H2H_DAYS = 365               # head-to-head looks back a year
 H2H_PRIOR_MAPS = 3           # head-to-head is pulled toward 50/50 as if they'd split 3 maps
+PLAYER_DAYS = 365            # player history (experience, map comfort, tier-1 share) looks back a year
+RATING_PER_ELO = -0.000183   # a player's rating goes up ~0.018 per 100 Elo weaker opponent (fit on 12k maps)
 
 
 def head_to_head(h2h, team, opp, date):
@@ -44,7 +48,38 @@ class TeamState:
         self.history = []   # dicts, one per map played
 
 
-def team_features(state, players, map_name, date, player_hist, player_elo, tier=1):
+def player_recent(log, date):
+    """A player's maps in the last PLAYER_DAYS days, newest first (log is in date order)."""
+    out = []
+    for e in reversed(log):
+        if (date - e["date"]).days > PLAYER_DAYS:
+            break
+        out.append(e)
+    return out
+
+
+def player_features(players, map_name, date, player_log):
+    """Player history that follows each of the five across every team they've played for."""
+    exp, t1, on_map, adj = [], [], [], []
+    for p in players:
+        log = player_log[p]
+        recent = player_recent(log, date)
+        exp.append(np.log1p(len(log)))
+        t1.append(shrink(sum(e["tier"] == 1 for e in recent), len(recent), 0.0, 5))
+        rated = [e for e in recent if e["rating"] == e["rating"]]
+        overall = shrink(sum(e["rating"] for e in rated), len(rated), 1.0, 5)
+        m = [e["rating"] for e in rated if e["map"] == map_name]
+        on_map.append(shrink(sum(m), len(m), overall, 5))
+        # rating minus what playing against that opponent's Elo is worth
+        adj.append(shrink(sum(e["rating"] - RATING_PER_ELO * (e["opp_elo"] - 1500) for e in rated),
+                          len(rated), 1.0, 5))
+    if not players:
+        return {"player_exp": 0.0, "player_t1_share": 0.0, "player_map_rating": 1.0, "player_adj_rating": 1.0}
+    return {"player_exp": float(np.mean(exp)), "player_t1_share": float(np.mean(t1)),
+            "player_map_rating": float(np.mean(on_map)), "player_adj_rating": float(np.mean(adj))}
+
+
+def team_features(state, players, map_name, date, player_hist, player_elo, tier=1, player_log=None):
     h = state.history
     recent = [r for r in h if (date - r["date"]).days <= WINDOW_DAYS]
     year = [r for r in h if (date - r["date"]).days <= MAP_WINDOW_DAYS]
@@ -55,6 +90,9 @@ def team_features(state, players, map_name, date, player_hist, player_elo, tier=
     map_n = len(on_map)
     map_wr = shrink(sum(r["won"] for r in on_map), map_n, overall_wr, 5)
     map_rd = (sum(r["round_diff"] for r in on_map) + overall_rd * 5) / (map_n + 5)
+
+    # opponent-adjusted: results minus what Elo expected, so beating much weaker teams adds ~0
+    adj_wr = sum(r["won"] - r["expected"] for r in year) / (len(year) + 5)
 
     weights = [0.5 ** ((date - r["date"]).days / FORM_HALF_LIFE) for r in h]
     form = shrink(sum(w * r["won"] for w, r in zip(weights, h)), sum(weights), 0.5, 2)
@@ -87,12 +125,15 @@ def team_features(state, players, map_name, date, player_hist, player_elo, tier=
         "form": form, "pistol_wr": pistol, "fullbuy_wr": fullbuy, "fk_share": fk_share,
         "player_rating": player_rating, "roster_continuity": continuity, "days_rest": rest,
         "neutral_wr": overall_wr, "player_elo": p_elo, "known_players": known, "tier": tier,
+        "adj_wr": adj_wr,
     })
+    if player_log is not None:
+        out.update(player_features(players, map_name, date, player_log))
     return out
 
 
 def main(src, dst):
-    maps = pd.read_parquet(src)
+    maps = players_mod.canonical(pd.read_parquet(src))
     maps["players_list"] = maps["players"].str.split("|")
     if "tier" not in maps:
         maps["tier"] = 1          # the original VLR export is all partnered-league events
@@ -102,6 +143,7 @@ def main(src, dst):
     teams = defaultdict(TeamState)
     player_hist = defaultdict(list)
     player_elo = {}
+    player_log = defaultdict(list)   # player -> [{date, map, tier, rating, opp_elo}], every team
     h2h = defaultdict(list)      # (team, opponent) -> [(date, won)]
     rows = []
 
@@ -133,9 +175,9 @@ def main(src, dst):
                 continue
             a, b = sorted(g.to_dict("records"), key=lambda r: r["team"])
             fa = team_features(teams[a["team"]], a["players_list"], map_name, date, player_hist,
-                               player_elo, a["tier"])
+                               player_elo, a["tier"], player_log)
             fb = team_features(teams[b["team"]], b["players_list"], map_name, date, player_hist,
-                               player_elo, b["tier"])
+                               player_elo, b["tier"], player_log)
             fa["elo_rank"], fb["elo_rank"] = elo_rank(teams[a["team"]]), elo_rank(teams[b["team"]])
             fa["h2h_wr"], n_h2h = head_to_head(h2h, a["team"], b["team"], date)
             fb["h2h_wr"] = 1 - fa["h2h_wr"]
@@ -158,6 +200,16 @@ def main(src, dst):
             if len(g) != 2:
                 continue
             a, b = g.to_dict("records")
+            elo_a, elo_b = teams[a["team"]].elo[32], teams[b["team"]].elo[32]
+            expected = {a["team"]: 1 / (1 + 10 ** ((elo_b - elo_a) / 400))}
+            expected[b["team"]] = 1 - expected[a["team"]]
+            for r, opp_elo in ((a, elo_b), (b, elo_a)):
+                ratings = json.loads(r["player_ratings"]) if isinstance(r["player_ratings"], str) else {}
+                for p in r["players_list"]:
+                    rt = ratings.get(p, float("nan"))
+                    player_log[p].append({"date": date, "map": map_name, "tier": r["tier"],
+                                          "rating": rt if rt is not None else float("nan"),
+                                          "opp_elo": opp_elo})
             h2h[(a["team"], b["team"])].append((date, a["won"]))
             h2h[(b["team"], a["team"])].append((date, b["won"]))
             for k in ELO_KS:
@@ -178,7 +230,7 @@ def main(src, dst):
                 player_elo[p] -= delta_p
             for r in (a, b):
                 teams[r["team"]].history.append({
-                    "date": date, "map": map_name, "won": r["won"],
+                    "date": date, "map": map_name, "won": r["won"], "expected": expected[r["team"]],
                     "round_diff": r["rounds_won"] - r["rounds_lost"],
                     "pistol_won": r["pistol_won"], "pistol_played": r["pistol_played"],
                     "fullbuy_won": r["fullbuy_won"], "fullbuy_played": r["fullbuy_played"],
