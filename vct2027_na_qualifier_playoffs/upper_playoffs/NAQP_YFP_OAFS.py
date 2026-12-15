@@ -7,7 +7,7 @@ from sklearn.pipeline import make_pipeline
 
 # Work from the project folder and find the helpers in src/, wherever this is launched from
 import os, sys, pathlib
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT / "src"))
 import features as feature_builder
@@ -15,13 +15,13 @@ import player_model
 from backtest import series_prob
 from scrape_vlr import fetch, parse_match, scrape_event, text
 
-# The match: Shopify Rebellion Black vs counterfeit, Upper Quarterfinals (vlr.gg/793738)
-TEAM_1, TEAM_2 = "Shopify Rebellion Black", "counterfeit"
-MATCH_ID = "793738"
-HREF = "/793738/shopify-rebellion-black-vs-counterfeit-vct-2027-america-kickoff-north-america-qualifier-playoffs-ubqf"
+# The match: YFP vs Oafs, Upper Quarterfinals (vlr.gg/793736)
+TEAM_1, TEAM_2 = "YFP", "Oafs"
+MATCH_ID = "793736"
+HREF = "/793736/yfp-vs-oafs-vct-2027-america-kickoff-north-america-qualifier-playoffs-ubqf"
 ROUND = "Upper Quarterfinals"
 EVENT_ID = 3179   # VCT 2027: America Kickoff - North America Qualifier Playoffs
-LOG = "predictions/NAQP_SRB_CF.csv"   # this match's own results file
+LOG = "predictions/NAQP_YFP_OAFS.csv"   # this match's own results file
 
 # Load the match page off VLR: date, best of, veto
 html = fetch(HREF, use_cache=False)
