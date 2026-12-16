@@ -12,6 +12,7 @@ Predicts the title and top 3 for Masters Santiago 2026.
 ### backend/prediction2.py — NA Qualifier Playoffs
 Picks every match in the VCT 2027 NA Qualifier Playoffs.
 - Adds a per-player ML model, player Elo, Elo rank and head-to-head record
+- Uses the event-based rating and event-window stats (see below), with logistic regression
 - Logs picks to `predictions/na_qualifier_playoffs.csv` and scores them as results come in
 
 ### vct2027_na_qualifier_playoffs/upper_playoffs/ — Upper Quarterfinals, map by map
@@ -40,6 +41,32 @@ Learns how far apart VCT partner teams and open-qualifier (OQ) teams are, starti
 - Saved in `learning/`: `state.json` (ratings, g, settings, every event learned), `series_log.csv` (every pre-match prediction) and `snapshots/`
 - Tiers are in `red_bull_home_ground_2026/model_learn/team_tiers.json`; unknown teams count as OQ (with a warning)
 - `model_learn/vct2027_na_qualifier_playoffs/upper_playoffs/` and `lower_playoffs/`: one script per bracket match (e.g. `NAQP_C9_QOR.py`), same layout as the qualifier scripts. Each plays every earlier series of the event through the learner blind (strictly before match day, in memory), predicts the match, and checks the pick against the real result. Prints only, saves nothing
+
+### src/event_rating.py — Event-based team rating
+Each event is its own unit, instead of resetting team Elo every January 1st and using 180/365-day windows.
+- Ratings carry from event to event. At a team's first map of a new event, its rating keeps 90% of its distance from its tier's mean, and a bit less after a long break
+- Each map moves the rating by K 12 × event weight × Bo weight: Masters/Champions 1.25, VCT leagues 1.0, Challengers 0.8, open qualifiers 0.6, off-season events 0.5
+- The round score counts too, so a 13-2 moves the rating more than a 13-11. `PARAMS["mov"]` picks how (`"none"`, `"share"` or `"log"`, default `"log"`)
+- `EventGlicko` is a second rating (Glicko-2) that also keeps track of how sure it is about each team (its RD). New teams start unsure and move fast, open-qualifier teams most of all. RD goes up with time off and at each new event, and goes down as the team plays
+- Glicko scores each map by the share of rounds won, and updates once per day. `features.py` turns it into two variables: its win chance and the RD gap
+- Also gives the rating going into the event, form inside the event and results over the last 3 events. `features.py` adds last-N-events versions of the map, pistol, first-kill and player-rating stats
+- `python src/event_rating.py data/maps_all.parquet` re-tunes K, carry and the round-score mode on the 2025 H2 maps. Add `--glicko` to tune the Glicko-2 settings
+
+Walk-forward backtest on all of 2026 (`python src/backtest.py data/features_all.parquet`), series log loss, lower is better:
+
+| | all 2026 series (1,400) | VCT events only (579) |
+|---|---|---|
+| Old setup: year-reset Elo + day windows, logistic regression | 0.646 | 0.674 |
+| Event rating + event windows, logistic regression | 0.646 | 0.670 |
+| **Event rating + event windows + Glicko-2, logistic regression (live)** | **0.613** | **0.670** |
+| Same, XGBoost | 0.653 | 0.671 |
+| Glicko-2 alone | 0.627 | 0.670 |
+| Event Elo alone (round margin) | 0.663 | 0.682 |
+| Year-reset Elo alone | 0.671 | 0.709 |
+
+Almost all of the Glicko-2 gain comes from outside VCT: Challengers, qualifiers and open qualifiers, where teams are newer and rosters change more. On VCT events it ties the old set.
+
+XGBoost was tried for both the team model and the per-player model. With ~5,000 training maps it didn't beat logistic regression on the team model, even after tuning depth, regularisation and learning rate. On the player model it tied HistGradientBoosting (0.2702 vs 0.2697 rating points of error). `player_model.py` runs both and keeps the lower-error one.
 
 ### backend/transfers_report.py — Do players get better after changing org?
 Every org move since 2023 (10+ maps each side), last 30 maps before vs first 30 after, split by tier direction and by how good the player was before. Includes everyone who left Sentinels and both grand-final rosters.
@@ -72,6 +99,7 @@ python vct2027_na_qualifier_playoffs/upper_playoffs/NAQP_C9_QOR.py        # map-
 python backend/team_stats.py                # team variables
 python vct2027_na_qualifier_playoffs/upper_playoffs/NAQP_YFP_SRB.py        # Grand Final pick
 python backend/transfers_report.py          # org-move study (offline)
+python src/backtest.py data/features_all.parquet   # event vs old features, logit vs GBM vs XGBoost
 
 # Tier learner: save an event, learn it (0.5 for off-season events, 1.0 for official VCT)
 python red_bull_home_ground_2026/model_learn/fetch_vlr_event.py 3121 "Red Bull Home Ground 2026"

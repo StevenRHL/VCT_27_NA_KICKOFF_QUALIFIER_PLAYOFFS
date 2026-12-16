@@ -14,7 +14,11 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 
+import event_rating
 import players as players_mod
+
+MAP_EVENTS = 4               # event windows: map stats over the team's last 4 events
+ROUND_EVENTS = 2             # round stats (pistol, first kills, full buys) and player rating over the last 2
 
 ELO_KS = (16, 24, 32, 48)
 SEASON_CARRYOVER = 0.75      # each new year, Elo keeps 75% of its distance from 1500
@@ -132,6 +136,30 @@ def team_features(state, players, map_name, date, player_hist, player_elo, tier=
     return out
 
 
+def event_window_features(state, team_events, players, map_name, player_ev):
+    """The same team stats as team_features, but over the team's last few events instead of days."""
+    h = state.history
+    map_evs, round_evs = set(team_events[-MAP_EVENTS:]), set(team_events[-ROUND_EVENTS:])
+    year = [r for r in h if r["tournament"] in map_evs]
+    recent = [r for r in h if r["tournament"] in round_evs]
+    on_map = [r for r in year if r["map"] == map_name]
+    overall_wr = shrink(sum(r["won"] for r in year), len(year), 0.5, 4)
+    fb = [r for r in recent if not np.isnan(r["fullbuy_played"])]
+    ratings = []
+    for p in players:
+        evs = player_ev[p]["events"][-ROUND_EVENTS:]
+        past = [rt for e in evs for rt in player_ev[p]["ratings"][e]]
+        ratings.append((sum(past) + 1.0 * 5) / (len(past) + 5))
+    return {
+        "map_wr_ev": shrink(sum(r["won"] for r in on_map), len(on_map), overall_wr, 5),
+        "pistol_wr_ev": shrink(sum(r["pistol_won"] for r in recent), sum(r["pistol_played"] for r in recent), 0.5, 10),
+        "fullbuy_wr_ev": shrink(sum(r["fullbuy_won"] for r in fb), sum(r["fullbuy_played"] for r in fb), 0.5, 20),
+        "fk_share_ev": shrink(sum(r["first_kills"] for r in recent),
+                              sum(r["first_kills"] + r["first_deaths"] for r in recent), 0.5, 20),
+        "player_rating_ev": float(np.mean(ratings)) if ratings else 1.0,
+    }
+
+
 def main(src, dst):
     maps = players_mod.canonical(pd.read_parquet(src))
     maps["players_list"] = maps["players"].str.split("|")
@@ -145,9 +173,16 @@ def main(src, dst):
     player_elo = {}
     player_log = defaultdict(list)   # player -> [{date, map, tier, rating, opp_elo}], every team
     h2h = defaultdict(list)      # (team, opponent) -> [(date, won)]
+    ev = event_rating.EventElo()  # event-based rating: carries per event, not per year
+    gl = event_rating.EventGlicko()   # same events as Glicko-2: rating plus how sure it is (RD)
+    player_ev = defaultdict(lambda: {"events": [], "ratings": defaultdict(list)})   # player -> events, ratings per event
     rows = []
 
     for date, day in maps.groupby("date", sort=True):
+        # each team's first map of a new event starts that event (pull toward its tier mean)
+        for (t, tourn), g in day.groupby(["team", "tournament"], sort=False):
+            ev.enter(t, tourn, g["tier"].min(), date)
+            gl.enter(t, tourn, g["tier"].min(), date)
         # A team seen for the first time starts at its tier's Elo, not 1500.
         for t, tier in day.groupby("team")["tier"].min().items():
             s = teams[t]
@@ -178,6 +213,11 @@ def main(src, dst):
                                player_elo, a["tier"], player_log)
             fb = team_features(teams[b["team"]], b["players_list"], map_name, date, player_hist,
                                player_elo, b["tier"], player_log)
+            for f, r in ((fa, a), (fb, b)):
+                f.update(ev.features(r["team"]))
+                f.update(gl.features(r["team"]))
+                f.update(event_window_features(teams[r["team"]], ev.teams[r["team"]].events,
+                                               r["players_list"], map_name, player_ev))
             fa["elo_rank"], fb["elo_rank"] = elo_rank(teams[a["team"]]), elo_rank(teams[b["team"]])
             fa["h2h_wr"], n_h2h = head_to_head(h2h, a["team"], b["team"], date)
             fb["h2h_wr"] = 1 - fa["h2h_wr"]
@@ -188,6 +228,7 @@ def main(src, dst):
                 "team_a": a["team"], "team_b": b["team"], "a_won": a["won"],
                 "a_series_maps": a["maps_won_in_series"], "b_series_maps": b["maps_won_in_series"],
                 "h2h_maps": n_h2h,
+                "glicko_logit_diff": gl.pair_logit(a["team"], b["team"]),   # already A minus B
             }
             for key in fa:
                 row[f"{key}_a"] = fa[key]
@@ -210,6 +251,9 @@ def main(src, dst):
                     player_log[p].append({"date": date, "map": map_name, "tier": r["tier"],
                                           "rating": rt if rt is not None else float("nan"),
                                           "opp_elo": opp_elo})
+            for rating in (ev, gl):
+                rating.update(a["team"], b["team"], a["won"], a["tournament"], a["international"],
+                              max(a["tier"], b["tier"]), a["best_of"], a["rounds_won"], a["rounds_lost"])
             h2h[(a["team"], b["team"])].append((date, a["won"]))
             h2h[(b["team"], a["team"])].append((date, b["won"]))
             for k in ELO_KS:
@@ -235,13 +279,20 @@ def main(src, dst):
                     "pistol_won": r["pistol_won"], "pistol_played": r["pistol_played"],
                     "fullbuy_won": r["fullbuy_won"], "fullbuy_played": r["fullbuy_played"],
                     "first_kills": r["first_kills"], "first_deaths": r["first_deaths"],
-                    "players": r["players_list"],
+                    "players": r["players_list"], "tournament": r["tournament"],
                 })
+        for t in set(day["team"]):
+            ev.teams[t].last_date = date
+        gl.end_day(date)
         # each player's own VLR rating on each map, kept across team changes
         for r in day.to_dict("records"):
             for p, rating in json.loads(r["player_ratings"]).items():
                 if rating == rating:  # skip NaN
                     player_hist[p].append((date, rating))
+                    pe = player_ev[p]
+                    if r["tournament"] not in pe["ratings"]:
+                        pe["events"].append(r["tournament"])
+                    pe["ratings"][r["tournament"]].append(rating)
 
     out = pd.DataFrame(rows)
     out.to_parquet(dst, index=False)

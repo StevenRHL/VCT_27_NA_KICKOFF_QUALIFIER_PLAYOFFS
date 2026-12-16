@@ -33,6 +33,7 @@ valorant_predictions/
 │   ├── merge_maps.py       combines the three sources -> data/maps_all.parquet
 │   ├── players.py          one spelling per player ("Zander" / "zander")
 │   ├── features.py         as-of team features (Elo, form, map stats, player Elo, ...)
+│   ├── event_rating.py     event-based team rating: Elo with round margin + Glicko-2 (carries per event)
 │   ├── player_model.py     per-player gradient-boosting model
 │   ├── backtest.py         walk-forward backtest + series_prob()
 │   ├── agents.py           each player's agents and maps from their VLR match history
