@@ -42,21 +42,31 @@ matchups = pd.DataFrame({
 })
 
 # The variables, each one is "team A minus team B" for a map
+# Event-based: each event is its own unit (src/event_rating.py). In the backtest (src/backtest.py) this set
+# with logistic regression beat the old year/day-window set and XGBoost on 2026 series log loss. Adding the
+# Glicko-2 rating (round share as the score, with uncertainty) took 2026 series log loss from 0.646 to 0.613.
 FEATURES = [
-    "TeamElo", "EloRank", "PlayerModel", "PlayerElo", "PlayerRating", "HeadToHead",
-    "RecentForm", "PistolWinRate", "FirstKillShare", "Tier"
+    "TeamElo", "EloAtEventStart", "EloRank", "PlayerModel", "PlayerElo", "PlayerRating", "HeadToHead",
+    "EventForm", "LastEventsWinRate", "LastEventsVsExpected", "PistolWinRate", "FirstKillShare",
+    "MapWinRate", "Tier", "GlickoWinLogit", "GlickoRD",
 ]
 RENAME = {
-    "elo_k32_diff": "TeamElo",              # team strength from results
-    "player_elo_diff": "PlayerElo",         # the five players' own Elo: follows them between teams
-    "player_rating_diff": "PlayerRating",   # starting five's VLR rating (180 days)
-    "form_diff": "RecentForm",              # map win rate weighted to the last 30 days
-    "pistol_wr_diff": "PistolWinRate",      # rounds 1 and 13
-    "fk_share_diff": "FirstKillShare",      # share of opening duels won
-    "tier_diff": "Tier",                    # 1 VCT, 2 Challengers, 3 open qualifier
-    "elo_rank_diff": "EloRank",             # rank among active teams by Elo, 0 = bottom, 1 = top
-    "h2h_wr_diff": "HeadToHead",            # map win rate against this exact opponent, last year
-    "player_model_diff": "PlayerModel",     # player-by-player ML model: predicted ratings of the five
+    "event_elo_diff": "TeamElo",                   # event Elo: carries per event, bigger events count more
+    "event_start_elo_diff": "EloAtEventStart",     # event Elo going into this event
+    "player_elo_diff": "PlayerElo",                # the five players' own Elo: follows them between teams
+    "player_rating_ev_diff": "PlayerRating",       # starting five's VLR rating over their last 2 events
+    "in_event_form_diff": "EventForm",             # map win rate so far in this event
+    "last_events_wr_diff": "LastEventsWinRate",    # map win rate over the last 3 events
+    "last_events_adj_diff": "LastEventsVsExpected",  # results minus what event Elo expected, last 3 events
+    "pistol_wr_ev_diff": "PistolWinRate",          # rounds 1 and 13, last 2 events
+    "fk_share_ev_diff": "FirstKillShare",          # share of opening duels won, last 2 events
+    "map_wr_ev_diff": "MapWinRate",                # win rate on this map, last 4 events
+    "tier_diff": "Tier",                           # 1 VCT, 2 Challengers, 3 open qualifier
+    "elo_rank_diff": "EloRank",                    # rank among active teams by Elo, 0 = bottom, 1 = top
+    "h2h_wr_diff": "HeadToHead",                   # map win rate against this exact opponent, last year
+    "player_model_diff": "PlayerModel",            # player-by-player ML model: predicted ratings of the five
+    "glicko_logit_diff": "GlickoWinLogit",         # Glicko-2 win chance (as a logit), from round shares
+    "glicko_phi_diff": "GlickoRD",                 # how unsure each team's Glicko rating is (RD gap)
 }
 
 # Load every past map; upcoming matches go in as placeholder maps dated today with each team's latest five,
@@ -149,7 +159,7 @@ both = both_ways(history)
 model.fit(both[FEATURES], both["a_won"])
 
 # Predict the upcoming matches
-merged_data["MapWinChance"] = map_prob(model, merged_data)
+merged_data["MapWinChance"] = map_prob(model, merged_data) if len(merged_data) else []
 merged_data["SeriesWinChance"] = [series_prob([p] * b, b // 2 + 1)
                                   for p, b in zip(merged_data["MapWinChance"], merged_data["BestOf"])]
 merged_data["Pick"] = np.where(merged_data["SeriesWinChance"] >= 0.5, merged_data["team_a"], merged_data["team_b"])
